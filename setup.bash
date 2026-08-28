@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 #setup nvim config
 ln -s $PWD/nvim/ ~/.config/
 ln -s $PWD/ghostty/ ~/.config/
+ln -s $PWD/lazygit/ ~/.config/
 
 # sets up aliases and paths to my scripts
 CURRENT_SHELL=$(basename $SHELL)

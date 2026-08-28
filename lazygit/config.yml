@@ -1,0 +1,18 @@
+gui:
+  sidePanelWidth: 0.15 # gives you more space to show things side-by-side
+git:
+  paging:
+    colorArg: always
+    pager: delta --dark --paging=never -s
+os:
+  # The stock nvim-remote preset does `remote-send "q"` before opening the
+  # dir, which assumes lazygit is running in a plain `:terminal` window. In a
+  # floating terminal (Snacks/toggleterm etc.) that "q" lands as raw input
+  # inside the still-focused terminal-mode buffer instead of a Normal-mode
+  # command, so nothing actually happens to Neovim's cwd/root. This override
+  # forces Normal mode first, then `:cd`s Neovim to the target dir (fixes
+  # cwd-based root fallback) and opens it in a new tab (fixes LazyVim's
+  # git-pattern root detection, which is keyed off the current buffer's path)
+  # so switching a worktree via `o` in the Worktrees panel actually moves
+  # Neovim's root along with it.
+  openDirInEditor: '[ -z "$NVIM" ] && nvim -- {{dir}} || nvim --server "$NVIM" --remote-send "<C-\><C-n>:cd {{dir}}<CR>:tabedit {{dir}}<CR>"'
