@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# gssh: ssh wrapper that makes new Ghostty tabs/splits reconnect to the same
+# host (like kitty's `kitten ssh`).
+#
+# While ssh runs, the tab's working directory is reported to Ghostty (OSC 7)
+# as a marker dir holding the ssh arguments. New tabs/splits inherit that dir,
+# and the hook in shell/shell-extensions.sh sees it and runs
+# `gssh --resume <marker>`, which replays the same ssh command.
+#
+# Only plain interactive logins (`gssh [options] host`) are tracked. Remote
+# commands, -N/-f/-W/... and use outside Ghostty, inside tmux, or without a tty
+# fall through to plain ssh.
+
+marker_root="$HOME/.cache/ghostty-ssh"
+
+# Use Ghostty's ssh integration (terminfo install / env forwarding) if enabled,
+# mirroring the `ssh` function Ghostty's shell integration defines.
+run_ssh() {
+    if [[ "${GHOSTTY_SHELL_FEATURES-}" == *ssh-* && -x "${GHOSTTY_BIN_DIR-}/ghostty" ]]; then
+        local flags=()
+        [[ "$GHOSTTY_SHELL_FEATURES" != *ssh-env* ]] && flags+=(--forward-env=false)
+        [[ "$GHOSTTY_SHELL_FEATURES" != *ssh-terminfo* ]] && flags+=(--terminfo=false)
+        "$GHOSTTY_BIN_DIR/ghostty" +ssh ${flags[@]+"${flags[@]}"} -- "$@"
+    else
+        command ssh "$@"
+    fi
+}
+
+plain() { run_ssh "$@"; exit $?; }
+
+# OSC 7 in the same format Ghostty's own shell integration uses
+report_pwd() {
+    local host="${HOSTNAME//[[:cntrl:]]/}" dir="${1//[[:cntrl:]]/}"
+    printf '\e]7;kitty-shell-cwd://%s%s\a' "$host" "$dir"
+}
+
+if [[ "${1-}" == --resume ]]; then
+    src="$2"
+    args=()
+    if [[ -r "$src/args" ]]; then
+        while IFS= read -r -d '' a; do args+=("$a"); done < "$src/args"
+    fi
+    if (( ${#args[@]} == 0 )); then
+        echo "gssh: originating ssh session has ended" >&2
+        exit 1
+    fi
+    set -- "${args[@]}"
+fi
+
+# Is this a plain interactive login, i.e. options followed by exactly one
+# destination? (option string from ssh(1))
+is_login() {
+    local OPTIND=1 opt
+    while getopts ':1246AaCfGgKkMNnqsTtVvXxYyB:b:c:D:E:e:F:I:i:J:L:l:m:O:o:P:p:Q:R:S:W:w:' opt; do
+        case "$opt" in
+            N|f|G|V|s|T|W|O|Q|\?|:) return 1 ;;
+        esac
+    done
+    (( $# - OPTIND + 1 == 1 ))
+}
+
+if [[ "${TERM_PROGRAM-}" != ghostty || -n "${TMUX-}" || ! -t 0 || ! -t 1 ]] || ! is_login "$@"; then
+    plain "$@"
+fi
+
+mkdir -p "$marker_root"
+# Prune markers whose gssh process is gone (crashed/killed sessions)
+for d in "$marker_root"/*/; do
+    [[ -d "$d" ]] || continue
+    pid=$(cat "$d/pid" 2>/dev/null)
+    [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null || rm -rf "$d"
+done
+
+marker=$(mktemp -d "$marker_root/XXXXXX") || plain "$@"
+
+cleanup() {
+    rm -rf "$marker"
+    report_pwd "$PWD"   # the prompt hook would also do this
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 131' QUIT
+trap 'exit 143' TERM
+
+printf '%s\0' "$@" > "$marker/args"
+printf '%s' "$PWD" > "$marker/cwd"
+echo $$ > "$marker/pid"
+report_pwd "$marker"
+
+run_ssh "$@"
