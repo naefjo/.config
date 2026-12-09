@@ -15,16 +15,16 @@ return {
     opts = {
       formatters_by_ft = {
         python = { "ruff_format", "ruff_organize_imports" },
-        dockerfile = { "dockerfmt" },
+        -- dockerfile = { "dockerfmt" },
         yaml = { "yamlfmt", "yamllint" },
         sh = { "beautysh" },
         bash = { "beautysh" },
       },
       formatters = {
-        dockerfmt = {
-          command = "dockerfmt",
-          stdin = true,
-        },
+        -- dockerfmt = {
+        --   command = "dockerfmt",
+        --   stdin = true,
+        -- },
       },
     },
   },
