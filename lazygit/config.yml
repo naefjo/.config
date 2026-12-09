@@ -9,10 +9,14 @@ os:
   # dir, which assumes lazygit is running in a plain `:terminal` window. In a
   # floating terminal (Snacks/toggleterm etc.) that "q" lands as raw input
   # inside the still-focused terminal-mode buffer instead of a Normal-mode
-  # command, so nothing actually happens to Neovim's cwd/root. This override
-  # forces Normal mode first, then `:cd`s Neovim to the target dir (fixes
-  # cwd-based root fallback) and opens it in a new tab (fixes LazyVim's
-  # git-pattern root detection, which is keyed off the current buffer's path)
-  # so switching a worktree via `o` in the Worktrees panel actually moves
-  # Neovim's root along with it.
-  openDirInEditor: '[ -z "$NVIM" ] && nvim -- {{dir}} || nvim --server "$NVIM" --remote-send "<C-\><C-n>:cd {{dir}}<CR>:tabedit {{dir}}<CR>"'
+  # command, so nothing actually happens to Neovim's cwd. This override
+  # forces Normal mode first, `:cd`s Neovim to the target dir, then closes
+  # the lazygit float (instead of leaving it stuck in frozen Terminal-Normal
+  # mode). We deliberately don't `:edit`/`:tabedit {{dir}}`: it triggers
+  # neo-tree's netrw hijack in a floating window, which is the "opens
+  # lazygit in a buffer" glitch, and LazyVim's root-dir detection follows
+  # the current buffer's file path (not cwd) anyway, so it wouldn't fix
+  # <leader>gg/<leader><space> until a real file from the new worktree is
+  # opened. Use <leader>gG/<leader>fF (cwd variants) right after switching,
+  # or open any file in the new worktree, and root-dir commands follow.
+  openDirInEditor: '[ -z "$NVIM" ] && nvim -- {{dir}} || nvim --server "$NVIM" --remote-send "<C-\><C-n>:cd {{dir}}<CR>:close<CR>"'
